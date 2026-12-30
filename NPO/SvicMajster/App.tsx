@@ -27,16 +27,14 @@ export default function App() {
   const [mqttConnected, setMqttConnected] = useState(false);
 
   useEffect(() => {
-    if (!auth.user) return;
+    if (!auth.user || !auth.mqttToken) return;
 
     const clientId = `SvicMajsterApp_${Math.random().toString(16).substr(2, 8)}`;
     const client = new Paho.Client(MQTT_HOST, MQTT_PORT, clientId);
     mqttClientRef.current = client;
 
-    const trenutniUporabnikId = auth.user?.id || (auth.user as any)?.uporabnik_id;
-
     const lwtPayload = JSON.stringify({
-      uporabnik_id: trenutniUporabnikId,
+	  token: auth.mqttToken,
       status: 'izpad_povezave',
       opomba: 'Aplikacija je nepričakovano izgubila povezavo s strežnikom'
     });
@@ -68,7 +66,7 @@ export default function App() {
         client.disconnect();
       }
     };
-  }, [auth.user]);
+  }, [auth.user?.id, auth.mqttToken]);
 
   if (auth.loading) {
     return (
@@ -83,7 +81,7 @@ export default function App() {
     if (mode === 'face') {
       return (
         <FaceLoginScreen
-          onSuccess={auth.updateUser}
+          onSuccess={auth.startSession}
           onCancel={() => setMode('login')}
         />
       );
@@ -131,12 +129,13 @@ export default function App() {
       <WorkoutScreen
         sport={selectedSport}
         uporabnikId={trenutniUporabnikId}
+		mqttToken={auth.mqttToken}
         mqttClient={mqttClientRef.current}
         onFinishWorkout={(trajanjeSekunde, razdaljaKm) => {
           if (mqttClientRef.current && mqttClientRef.current.isConnected()) {
             
             const payload = JSON.stringify({ 
-              uporabnik_id: trenutniUporabnikId,
+			  token: auth.mqttToken,
               razdalja_km: razdaljaKm 
             });
             
@@ -144,12 +143,12 @@ export default function App() {
             message.destinationName = 'app/workouts/stop';
             mqttClientRef.current.send(message);
 
-            console.log('MQTT stop signal poslan s kilometri:', payload);
+            console.log('MQTT stop signal poslan, km:', razdaljaKm);
+			Alert.alert("Trening uspešno končan!", `Opravil si ${razdaljaKm} km. Podatki so poslani na obdelavo.`);
           } else {
-            Alert.alert("Opozorilo", "Trening se bo zaključil lokalno, ker MQTT strežnik ni dosegljiv.");
+            Alert.alert("Opozorilo", "MQTT strežnik ni dosegljiv. Strežnik bo trening zaključil sam z do zdaj prejetimi GPS podatki.");
           }
 
-          Alert.alert("Trening uspešno končan!", `Opravil si ${razdaljaKm} km. Podatki so poslani na obdelavo.`);
           setScreen('home');
         }}
       />
@@ -184,14 +183,14 @@ export default function App() {
         }
 
         const payload = JSON.stringify({
-          uporabnik_id: uporabnik_id,
+		  token: auth.mqttToken,
           vrsta_workouta: sport,
         });
 
         const message = new Paho.Message(payload);
         message.destinationName = 'app/workouts/start';
         mqttClientRef.current.send(message);
-        console.log('MQTT start signal poslan:', payload);
+        console.log('MQTT start signal poslan:', sport);
 
         setSelectedSport(sport);
         setScreen('workout');
