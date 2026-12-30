@@ -2,7 +2,7 @@ const workoutService = require('../services/workoutService');
 
 exports.startWorkout = async (req, res) => {
     try {
-        const workout = await workoutService.startWorkout(req.body);
+        const workout = await workoutService.startWorkout({ ...req.body, uporabnik_id: req.user_id });
 
         res.status(201).json({
             message: 'Trening začet',
@@ -18,7 +18,7 @@ exports.startWorkout = async (req, res) => {
 
 exports.stopWorkout = async (req, res) => {
     try {
-        const workout = await workoutService.stopWorkout(req.body);
+        const workout = await workoutService.stopWorkout({ trening_id: req.body?.trening_id, razdalja_km: req.body?.razdalja_km, uporabnik_id: req.user_id });
 
         res.json({
             message: 'Trening zaključen',
@@ -48,7 +48,7 @@ exports.getUserWorkouts = async (req, res) => {
 exports.deleteWorkout = async (req, res) => {
     try {
         const { id } = req.params;
-        await workoutService.deleteWorkout(id);
+        await workoutService.deleteWorkout(id, req.user_id);
 
         res.json({
             success: true,
@@ -65,7 +65,7 @@ exports.deleteWorkout = async (req, res) => {
 exports.getWorkoutCoordinates = async (req, res) => {
     try {
         const { id } = req.params;
-        const coordinates = await workoutService.getWorkoutCoordinates(id);
+        const coordinates = await workoutService.getWorkoutCoordinates(id, req.user_id);
         res.json(coordinates);
     } catch (err) {
         console.error(err);

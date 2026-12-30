@@ -1,3 +1,6 @@
+import { authFetch } from './api.js';
+import { escapeHtml } from './utils.js';
+
 export async function prikaziLeaderboard(izbranaSkupinaId, userParam) {
     const container = document.getElementById('leaderboard-container');
     
@@ -7,10 +10,12 @@ export async function prikaziLeaderboard(izbranaSkupinaId, userParam) {
     }
     
     try {
-        const skupineResponse = await fetch(`/api/users/uporabnik/${currentUserId}/skupine`);
+        const skupineResponse = await authFetch(`/api/users/uporabnik/${currentUserId}/skupine`);
         const uporabnikoveSkupine = skupineResponse.ok ? await skupineResponse.json() : [];
 
-        let aktivnaSkupinaId = izbranaSkupinaId;
+		// izbrana skupina je lahko medtem izbrisana ali zapuščena
+		const is_member      = uporabnikoveSkupine.some((s) => Number(s.id) === Number(izbranaSkupinaId));
+		let aktivnaSkupinaId = is_member ? izbranaSkupinaId : null;
         if (!aktivnaSkupinaId && uporabnikoveSkupine.length > 0) {
             aktivnaSkupinaId = uporabnikoveSkupine[0].id;
         }
@@ -18,8 +23,9 @@ export async function prikaziLeaderboard(izbranaSkupinaId, userParam) {
         let leaderboardHtml = '';
         
         if (aktivnaSkupinaId) {
-            const response = await fetch(`/api/skupina/${aktivnaSkupinaId}/leaderboard`);
+            const response = await authFetch(`/api/skupina/${aktivnaSkupinaId}/leaderboard`);
             const data = await response.json();
+			if (!response.ok) { throw new Error(data.error); }
 
             const kodaSkupine = data.koda_za_pridruzitev || 'KODA';
             
@@ -34,7 +40,7 @@ export async function prikaziLeaderboard(izbranaSkupinaId, userParam) {
             };
 
             const dropdownOptions = uporabnikoveSkupine.map(s => 
-                `<option value="${s.id}" ${Number(s.id) === Number(aktivnaSkupinaId) ? 'selected' : ''}>${s.ime_skupine}</option>`
+                `<option value="${s.id}" ${Number(s.id) === Number(aktivnaSkupinaId) ? 'selected' : ''}>${escapeHtml(s.ime_skupine)}</option>`
             ).join('');
 
             leaderboardHtml = `
@@ -48,9 +54,9 @@ export async function prikaziLeaderboard(izbranaSkupinaId, userParam) {
 
                     <div class="leaderboard-header-row">
                         <div>
-                            <h3 style="margin: 0;">Lestvica: ${data.ime_skupine}</h3>
+                            <h3 style="margin: 0;">Lestvica: ${escapeHtml(data.ime_skupine)}</h3>
                             <p class="muted" style="margin: 4px 0 0; font-size: 13px;">
-                                Klikni za kopiranje kode: <span class="group-code-badge" id="copy-code-badge" title="Klikni za kopiranje">${kodaSkupine}</span>
+                                Klikni za kopiranje kode: <span class="group-code-badge" id="copy-code-badge" title="Klikni za kopiranje">${escapeHtml(kodaSkupine)}</span>
                             </p>
                         </div>
                         
@@ -77,10 +83,10 @@ export async function prikaziLeaderboard(izbranaSkupinaId, userParam) {
                                         <td>
                                             <div class="user-info">
                                                 <div class="full-name">
-                                                    ${user.ime && user.priimek ? `${user.ime} ${user.priimek}` : user.username} 
+                                                    ${escapeHtml(user.ime && user.priimek ? `${user.ime} ${user.priimek}` : user.username)} 
                                                     ${memberIsOwner ? '<span class="owner-tag">Owner</span>' : ''}
                                                 </div>
-                                                <div class="username">@${user.username}</div>
+                                                <div class="username">@${escapeHtml(user.username)}</div>
                                             </div>
                                         </td>
                                         <td class="xp-cell">${user.skupni_xp} XP</td>
@@ -170,7 +176,7 @@ export async function prikaziLeaderboard(izbranaSkupinaId, userParam) {
             if (!koda) return alert('Prosimo, vnesite kodo skupine.');
 
             try {
-                const res = await fetch('/api/users/skupina/pridruzi-se', {
+                const res = await authFetch('/api/users/skupina/pridruzi-se', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ uporabnikId: currentUserId, koda: koda })
@@ -191,7 +197,7 @@ export async function prikaziLeaderboard(izbranaSkupinaId, userParam) {
             if (!imeSkupine) return alert('Prosimo, vnesite ime skupine.');
 
             try {
-                const res = await fetch('/api/users/skupina/ustvari', {
+                const res = await authFetch('/api/users/skupina/ustvari', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ uporabnikId: currentUserId, imeSkupine: imeSkupine })
@@ -215,7 +221,7 @@ export async function prikaziLeaderboard(izbranaSkupinaId, userParam) {
                 deleteBtn.addEventListener('click', async () => {
                     if (confirm('Ali ste prepričani, da želite popolnoma IZBRISATI to skupino? Vsi člani bodo odstranjeni!')) {
                         try {
-                            const res = await fetch(`/api/users/skupina/${aktivnaSkupinaId}/izbrisi`, { 
+                            const res = await authFetch(`/api/users/skupina/${aktivnaSkupinaId}/izbrisi`, { 
                                 method: 'DELETE',
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({ uporabnikId: currentUserId })
@@ -236,7 +242,7 @@ export async function prikaziLeaderboard(izbranaSkupinaId, userParam) {
                 leaveBtn.addEventListener('click', async () => {
                     if (confirm('Ali ste prepričani, da želite zapustiti to skupino?')) {
                         try {
-                            const res = await fetch(`/api/users/skupina/${aktivnaSkupinaId}/zapusti`, { 
+                            const res = await authFetch(`/api/users/skupina/${aktivnaSkupinaId}/zapusti`, { 
                                 method: 'DELETE',
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({ uporabnikId: currentUserId })

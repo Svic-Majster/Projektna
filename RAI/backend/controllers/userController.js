@@ -2,6 +2,15 @@ const db = require('../db');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
+const groupLeaderboardService = require('../services/groupLeaderboardService');
+
+// dovoljene vrste slik; končnico določi strežnik, ne odjemalec
+const IMAGE_EXTENSIONS = {
+	'image/jpeg': '.jpg',
+	'image/png': '.png',
+	'image/webp': '.webp',
+	'image/gif': '.gif',
+};
 
 const uploadDir = path.join(__dirname, '../uploads/profile-pictures');
 
@@ -14,7 +23,7 @@ const storage = multer.diskStorage({
         cb(null, uploadDir);
     },
     filename: (req, file, cb) => {
-        const ext = path.extname(file.originalname);
+		const ext = IMAGE_EXTENSIONS[file.mimetype];
         cb(null, `${req.params.id}-${Date.now()}${ext}`);
     },
 });
@@ -23,9 +32,12 @@ exports.uploadProfilePictureMiddleware = multer({
     storage,
     limits: { fileSize: 5 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
-        if (!file.mimetype.startsWith('image/')) {
-            return cb(new Error('Dovoljene so samo slikovne datoteke.'));
-        }
+		if (!Object.hasOwn(IMAGE_EXTENSIONS, file.mimetype))
+		{
+			const error      = new Error('Dovoljene so samo slike JPG, PNG, WebP in GIF.');
+			error.statusCode = 400;
+			return cb(error);
+		}
 
         cb(null, true);
     },
@@ -43,7 +55,8 @@ exports.getProfile = async (req, res) => {
                 username,
                 email,
                 skupni_xp,
-                datum_registracije
+                datum_registracije,
+				profilna_slika
              FROM uporabniki
              WHERE id = $1`,
             [id]
@@ -75,20 +88,16 @@ exports.getGroupLeaderboard = async (req, res) => {
         }
 
         const skupina = skupinaRes.rows[0];
+		const clani   = await groupLeaderboardService.getLeaderboard(skupinaId);
 
-        const claniRes = await db.query(
-            `SELECT u.id, u.ime, u.priimek, u.username, u.skupni_xp 
-             FROM clani_skupine cs
-             JOIN uporabniki u ON cs.uporabnik_id = u.id
-             WHERE cs.skupina_id = $1
-             ORDER BY u.skupni_xp DESC`
-        );
+		// koda za pridružitev je vidna samo članom
+		if (!clani.some((clan) => clan.id === req.user_id)) { return res.status(403).json({ error: 'Niste član te skupine.' }); }
 
         res.json({
             ime_skupine: skupina.ime_skupine,
             koda_za_pridruzitev: skupina.koda_za_pridruzitev,
             owner_id: skupina.owner_id,
-            clani: claniRes.rows
+            clani
         });
 
     } catch (err) {
@@ -102,6 +111,8 @@ exports.updateProfile = async (req, res) => {
     try {
         const { id } = req.params;
         const { ime, priimek, username } = req.body;
+
+		if (!ime || !priimek || !username) { return res.status(400).json({ error: 'Manjkajo podatki' }); }
 
         const result = await db.query(
             `UPDATE uporabniki
@@ -119,6 +130,7 @@ exports.updateProfile = async (req, res) => {
 
         res.json(result.rows[0]);
     } catch (err) {
+		if (err.code === '23505') { return res.status(409).json({ error: 'Uporabniško ime že obstaja' }); }
         console.error(err);
         res.status(500).json({ error: 'Napaka na strežniku' });
     }
@@ -157,13 +169,7 @@ exports.uploadProfilePicture = async (req, res) => {
 exports.leaveGroup = async (req, res) => {
     try {
         const { skupinaId } = req.params;
-        const { uporabnikId } = req.body;
-
-        console.log("Brisanje člana iz skupine:", { skupinaId, uporabnikId });
-
-        if (!uporabnikId) {
-            return res.status(400).json({ error: 'Manjka uporabnikId' });
-        }
+		const uporabnikId   = req.user_id;
 
         const result = await db.query(
             'DELETE FROM clani_skupine WHERE skupina_id = $1 AND uporabnik_id = $2',
@@ -177,16 +183,31 @@ exports.leaveGroup = async (req, res) => {
         }
     } catch (err) {
         console.error("SQL Napaka pri zapuščanju skupine:", err);
-        res.status(500).json({ error: 'Napaka na strežniku: ' + err.message });
+        res.status(500).json({ error: 'Napaka na strežniku' });
     }
+};
+
+// Izbris skupine; dovoljen samo lastniku
+exports.deleteGroup = async (req, res) =>
+{
+	const { skupinaId } = req.params;
+
+	const group = await db.query('SELECT owner_id FROM skupine WHERE id = $1', [skupinaId]);
+	if (group.rows.length === 0) { return res.status(404).json({ error: 'Skupina ne obstaja.' }); }
+	if (group.rows[0].owner_id !== req.user_id) { return res.status(403).json({ error: 'Niste lastnik te skupine, zato je ne morete izbrisati.' }); }
+
+	// članstva se izbrišejo prek ON DELETE CASCADE
+	await db.query('DELETE FROM skupine WHERE id = $1', [skupinaId]);
+	res.json({ message: 'Skupina je bila uspešno izbrisana.' });
 };
 
 exports.joinGroup = async (req, res) => {
     try {
-        const { uporabnikId, koda } = req.body;
+		const { koda }    = req.body;
+		const uporabnikId = req.user_id;
 
-        if (!uporabnikId || !koda) {
-            return res.status(400).json({ error: 'Manjka ID uporabnika ali koda skupine.' });
+        if (!koda) {
+            return res.status(400).json({ error: 'Manjka koda skupine.' });
         }
 
         const groupCheck = await db.query(
@@ -225,10 +246,11 @@ exports.joinGroup = async (req, res) => {
 
 exports.createGroup = async (req, res) => {
     try {
-        const { uporabnikId, imeSkupine } = req.body;
+		const { imeSkupine } = req.body;
+		const uporabnikId    = req.user_id;
 
-        if (!uporabnikId || !imeSkupine || !imeSkupine.trim()) {
-            return res.status(400).json({ error: 'Ime skupine in ID uporabnika sta obvezna.' });
+        if (typeof imeSkupine !== 'string' || !imeSkupine.trim()) {
+            return res.status(400).json({ error: 'Ime skupine je obvezno.' });
         }
 
         let koda = '';

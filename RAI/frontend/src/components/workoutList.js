@@ -1,4 +1,5 @@
-import { formatDate } from './utils.js';
+import { authFetch } from './api.js';
+import { escapeHtml, formatDate } from './utils.js';
 
 const workoutsList = document.getElementById('workouts-list');
 const emptyState = document.getElementById('empty-state');
@@ -87,7 +88,7 @@ export function renderWorkouts(items, isFiltered = false) {
         article.className = 'workout-item';
         
         article.innerHTML = `
-            <h4>${workout.vrsta_workouta || 'trening'}</h4>
+            <h4>${escapeHtml(workout.vrsta_workouta || 'trening')}</h4>
             <div class="workout-grid">
                 <p><strong>Točke (XP):</strong> ${workout.skupne_tocke ?? 0}</p>
                 <p><strong>Razdalja:</strong> ${workout.razdalja_km ?? 0} km</p>
@@ -143,7 +144,7 @@ export function renderWorkouts(items, isFiltered = false) {
                         activeMaps[workout.id].remove();
                     }
 
-                    const response = await fetch(`/api/workouts/${workout.id}/coordinates`);
+                    const response = await authFetch(`/api/workouts/${workout.id}/coordinates`);
                     if (!response.ok) throw new Error('Ni bilo mogoče pridobiti GPS podatkov');
                     
                     const koordinate = await response.json();
@@ -247,7 +248,7 @@ export function renderWorkouts(items, isFiltered = false) {
 
 async function deleteWorkout(workoutId) {
     try {
-        const response = await fetch(`/api/workouts/${workoutId}`, {
+        const response = await authFetch(`/api/workouts/${workoutId}`, {
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json' }
         });

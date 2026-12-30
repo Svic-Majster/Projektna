@@ -1,10 +1,43 @@
 const API_BASE = '/api';
 
+// žeton živi samo v pomnilniku strani; osvežitev strani uporabnika odjavi
+let auth_token              = null;
+let on_unauthorized_handler = null;
+
+// Vrne žeton prijavljenega uporabnika ali null.
+export function getAuthToken()
+{
+	return auth_token;
+}
+
+// Pozabi žeton ob odjavi.
+export function clearAuthToken()
+{
+	auth_token = null;
+}
+
+// Nastavi funkcijo, ki se pokliče, ko strežnik zavrne žeton.
+export function setUnauthorizedHandler(handler)
+{
+	on_unauthorized_handler = handler;
+}
+
+// Kot fetch, le da doda žeton in zazna poteklo prijavo.
+export async function authFetch(url, options = {})
+{
+	const headers = { ...(options.headers || {}) };
+	if (auth_token) { headers.Authorization = `Bearer ${auth_token}`; }
+
+	const response = await fetch(url, { ...options, headers });
+	if (response.status === 401 && auth_token) { on_unauthorized_handler?.(); }
+	return response;
+}
+
 async function apiRequest(path, options = {}) {
-    const response = await fetch(`${API_BASE}${path}`, {
-        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-        ...options,
-    });
+	const response = await authFetch(`${API_BASE}${path}`, {
+		...options,
+		headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+	});
 
     const data = await response.json().catch(() => ({}));
 
@@ -20,6 +53,7 @@ export async function login(identifier, geslo) {
         method: 'POST',
         body: JSON.stringify({ identifier, geslo }),
     });
+	auth_token = data.token;
     return data.user;
 }
 
@@ -28,9 +62,6 @@ export async function register(userData) {
         method: 'POST',
         body: JSON.stringify(userData),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Napaka pri registraciji');
-    return data;
 }
 
 export async function getUserWorkouts(userId) {
@@ -80,7 +111,7 @@ export async function uploadProfilePicture(userId, file) {
     const formData = new FormData();
     formData.append('profilePicture', file);
 
-    const response = await fetch(`/api/users/profile/${userId}/avatar`, {
+    const response = await authFetch(`/api/users/profile/${userId}/avatar`, {
         method: 'POST',
         body: formData,
     });

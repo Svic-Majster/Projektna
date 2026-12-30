@@ -1,87 +1,109 @@
 const workoutService = require('../../services/workoutService');
 const db = require('../../db');
 
-async function handleWorkoutTopic(topic, payload) {
-    console.log(`[MQTT] Prejeto sporočilo na topiku [${topic}]`);
+const DISCONNECT_GRACE_MS = 5 * 60 * 1000;
 
-    switch (topic) {
-        case 'app/workouts/start': {
-            try {
-                const workout = await workoutService.startWorkout(payload);
-                console.log(`[MQTT] Trening uspešno začet v bazi. Avtomatski ID: ${workout.id}`);
-            } catch (err) {
-                console.error('[MQTT] Napaka pri zagonu treninga:', err.message);
-            }
-            return;
-        }
+// časovniki za zaključek treninga po izpadu povezave (uporabnik_id -> časovnik)
+const disconnect_timers = new Map();
 
-        case 'app/workouts/stop': {
-            try {
-                const { uporabnik_id, razdalja_km } = payload;
+// Prekliče čakajoč samodejni zaključek, ker se je uporabnik spet oglasil.
+function cancelDisconnectTimer(uporabnik_id)
+{
+	clearTimeout(disconnect_timers.get(uporabnik_id));
+	disconnect_timers.delete(uporabnik_id);
+}
 
-                if (!uporabnik_id) {
-                    console.warn('[MQTT] Stop signal nima polja uporabnik_id:', payload);
-                    return;
-                }
+// Po izpadu povezave počaka na vrnitev naprave, nato trening zaključi z GPS podatki.
+function scheduleDisconnectFinish(uporabnik_id)
+{
+	cancelDisconnectTimer(uporabnik_id);
 
-                const aktivniTrening = await db.query(
-                    `SELECT id FROM treningi WHERE uporabnik_id = $1 AND status_treninga = 'v_teku' LIMIT 1`,
-                    [uporabnik_id]
-                );
+	const timer = setTimeout(async () =>
+	{
+		disconnect_timers.delete(uporabnik_id);
+		try
+		{
+			await workoutService.finishInterruptedWorkouts(uporabnik_id);
+		}
+		catch (err)
+		{
+			console.error('[MQTT] Napaka pri zaključevanju prekinjenega treninga:', err.message);
+		}
+	}, DISCONNECT_GRACE_MS);
+	timer.unref();
+	disconnect_timers.set(uporabnik_id, timer);
+}
 
-                if (aktivniTrening.rows.length === 0) {
-                    console.warn(`[MQTT] Ni aktivnega treninga (v_teku) za uporabnika #${uporabnik_id}`);
-                    return;
-                }
+// Shrani lokacijo k aktivnemu treningu uporabnika.
+async function saveLocation({ uporabnik_id, latitude, longitude, hitrost })
+{
+	if (!Number.isFinite(latitude) || !Number.isFinite(longitude))
+	{
+		console.warn(`[MQTT] Nepopolna lokacija uporabnika #${uporabnik_id}.`);
+		return;
+	}
 
-                const trening_id = aktivniTrening.rows[0].id;
-                
-                const workout = await workoutService.stopWorkout({ trening_id, razdalja_km });
-                console.log(`[MQTT] Trening uspešno zaključen v bazi. ID: ${workout.id}, Razdalja: ${workout.razdalja_km} km`);
-            } catch (err) {
-                console.error('[MQTT] Napaka pri zaključevanju treninga:', err.message);
-            }
-            return;
-        }
+	const trening_id = await workoutService.getActiveWorkoutId(uporabnik_id);
+	if (!trening_id)
+	{
+		console.warn(`[MQTT] Lokacija zavrnjena. Uporabnik #${uporabnik_id} nima aktivnega treninga.`);
+		return;
+	}
 
-        case 'app/workouts/location': {
-            const { uporabnik_id, latitude, longitude, hitrost } = payload;
+	await db.query(
+		`INSERT INTO lokacije_treninga (trening_id, latitude, longitude, hitrost, cas_zapisa)
+		VALUES ($1, $2, $3, $4, NOW() AT TIME ZONE 'Europe/Ljubljana')`,
+		[trening_id, latitude, longitude, hitrost || 0]
+	);
+}
 
-            if (!uporabnik_id || !latitude || !longitude) {
-                console.warn('[MQTT] Prejeta nepopolna lokacija (manjkajo uporabnik_id, lat ali lng):', payload);
-                return;
-            }
+// Zaključi aktivni trening uporabnika.
+async function stopActiveWorkout({ uporabnik_id, razdalja_km })
+{
+	const trening_id = await workoutService.getActiveWorkoutId(uporabnik_id);
+	if (!trening_id)
+	{
+		console.warn(`[MQTT] Ni aktivnega treninga (v_teku) za uporabnika #${uporabnik_id}`);
+		return;
+	}
 
-            try {
-                const aktivniTrening = await db.query(
-                    `SELECT id FROM treningi WHERE uporabnik_id = $1 AND status_treninga = 'v_teku' LIMIT 1`,
-                    [uporabnik_id]
-                );
+	const workout = await workoutService.stopWorkout({ trening_id, uporabnik_id, razdalja_km });
+	console.log(`[MQTT] Trening uspešno zaključen v bazi. ID: ${workout.id}, Razdalja: ${workout.razdalja_km} km`);
+}
 
-                if (aktivniTrening.rows.length === 0) {
-                    console.warn(`[MQTT] Lokacija zavrnjena. Uporabnik #${uporabnik_id} nima aktivnega treninga.`);
-                    return;
-                }
+// Obdela sporočilo o treningu. payload.uporabnik_id mora biti že preverjen.
+async function handleWorkoutTopic(topic, payload)
+{
+	console.log(`[MQTT] Prejeto sporočilo na topiku [${topic}]`);
+	const { uporabnik_id } = payload;
 
-                const trening_id = aktivniTrening.rows[0].id;
+	if (topic === 'app/workouts/stop' && payload.status === 'izpad_povezave')
+	{
+		console.log(`[MQTT LWT] Zaznan nepričakovan izpad naprave za uporabnika #${uporabnik_id}!`);
+		scheduleDisconnectFinish(uporabnik_id);
+		return;
+	}
 
-                await db.query(
-                    `INSERT INTO lokacije_treninga (trening_id, latitude, longitude, hitrost)
-                     VALUES ($1, $2, $3, $4)`,
-                    [trening_id, latitude, longitude, hitrost || 0]
-                );
-                console.log(`[MQTT] Shranjena lokacija za aktiven trening #${trening_id} (Lat: ${latitude}, Lng: ${longitude})`);
-            } catch (err) {
-                console.error('[MQTT] Napaka pri zapisu GPS lokacije v bazo:', err.message);
-            }
-            return;
-        }
+	cancelDisconnectTimer(uporabnik_id);
 
-        default:
-            console.log(`[MQTT] Prejet neznan topik: ${topic}`);
-    }
+	switch (topic)
+	{
+		case 'app/workouts/start':
+			await workoutService.startWorkout(payload);
+			break;
+		case 'app/workouts/stop':
+			await stopActiveWorkout(payload);
+			break;
+		case 'app/workouts/location':
+			await saveLocation(payload);
+			break;
+		default:
+			console.log(`[MQTT] Prejet neznan topik: ${topic}`);
+			break;
+	}
 }
 
 module.exports = {
-    handleWorkoutTopic,
+	DISCONNECT_GRACE_MS,
+	handleWorkoutTopic,
 };

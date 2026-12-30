@@ -1,9 +1,13 @@
 import requests
 import xml.etree.ElementTree as ET
-import time
+import os
+import sys
 
-API_URL = "http://localhost:3000/api/zunanji-viri/bulk"
+API_URL = os.environ.get("SCRAPER_API_URL", "http://localhost:3000/api/zunanji-viri/bulk")
+# isti zeton mora poznati backend (ob samodejnem zagonu ga poda sam)
+SCRAPER_TOKEN = os.environ.get("SCRAPER_TOKEN", "")
 
+# prenese podatke ARSO in jih poslje backendu; vrne True, ce je uspelo
 def scrape_arso_basics():
     print("\n--- Zacetek scraperja ---")
     arso_url = "https://meteo.arso.gov.si/uploads/probase/www/observ/surface/text/sl/observation_si_latest.xml"
@@ -12,7 +16,7 @@ def scrape_arso_basics():
         response = requests.get(arso_url, timeout=10)
         if response.status_code != 200:
             print(f"Napaka pri branju ARSO XML (Status: {response.status_code})")
-            return
+            return False
 
         root = ET.fromstring(response.content.decode('utf-8'))
         postaje = root.findall('metData')
@@ -59,9 +63,15 @@ def scrape_arso_basics():
         if vsi_podatki:
             print(f"Pripravljenih {len(vsi_podatki)} lokacij za pošiljanje...")
             try:
-                api_response = requests.post(API_URL, json=vsi_podatki, timeout=15)
+                api_response = requests.post(
+                    API_URL,
+                    json=vsi_podatki,
+                    headers={"X-Scraper-Token": SCRAPER_TOKEN},
+                    timeout=15,
+                )
                 if api_response.status_code == 200:
                     print("Uspešno posodobljeno v bazi (Bulk insert).")
+                    return True
                 else:
                     print(f"Streznik zavrnil bulk zahtevo (Status: {api_response.status_code})")
             except requests.exceptions.RequestException as e:
@@ -72,5 +82,7 @@ def scrape_arso_basics():
     except Exception as e:
         print(f"Napaka v Pythonu: {e}")
 
+    return False
+
 if __name__ == "__main__":
-    scrape_arso_basics()
+    sys.exit(0 if scrape_arso_basics() else 1)
