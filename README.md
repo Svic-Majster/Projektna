@@ -1,11 +1,12 @@
 # 💪 Švic Majster
 
-**ŠvicMajster** je gamificirana aplikacija za beleženje vadbe, kjer uporabniki tekmujejo v tedenskih izzivih. Točke se ne delijo "na oko", ampak se izračunajo na podlagi intenzivnosti, razdalje in vztrajnosti v različnih pogojih. Cilj je vsak teden okronati največjega "ŠvicMajstra".
+**ŠvicMajster** je gamificirana aplikacija za beleženje vadbe, kjer uporabniki tekmujejo v tedenskih izzivih. Točke se ne delijo "na oko", ampak se izračunajo na podlagi trajanja, razdalje in vremenskih razmer. Cilj je vsak teden okronati največjega "ŠvicMajstra".
 
 Točke se računajo iz:
 
-- **razdalje in višinske razlike** (GPS),
-- **bonusov iz zunanjih podatkov** (vreme – ekstremne razmere prinesejo množitelj točk).
+- **trajanja** treninga,
+- **razdalje** (GPS) in vrste treninga,
+- **bonusov iz zunanjih podatkov** (vreme – ekstremne razmere prinesejo 1,5-kratnik točk).
 
 ---
 
@@ -27,7 +28,7 @@ Projektna/
 │   ├── backend/          # Express API + MQTT + PostgreSQL
 │   ├── frontend/         # spletni vmesnik
 │   ├── face-service/     # FastAPI servis za prepoznavo obraza
-│   ├── scraper/          # zajem vremena/prometa (ARSO)
+│   ├── scraper/          # zajem vremena (ARSO)
 │   ├── mosquitto/        # MQTT broker konfiguracija
 │   └── docker-compose.yml
 ├── ORV/                  # skripte za zajem in LBPH model
@@ -51,7 +52,7 @@ Projektna/
 │  Face Service   │ ◄──── obraz / model ──│  PostgreSQL DB    │
 │  (FastAPI/LBPH) │                       └──────────────────┘
 └─────────────────┘                                ▲
-                                                   │ vreme / promet
+                                                   │ vreme
                                           ┌────────┴─────────┐
                                           │  Scraper (ARSO)  │
                                           └──────────────────┘
@@ -72,9 +73,13 @@ Zaženi run.bat
 ### Na linuxu:
 
 ```bash
-sudo chmod +x run.sh
 ./run.sh
 ```
+
+Skripta zažene Docker, pripravi manjkajoče `.env` datoteke in gesla, nastavi naslov računalnika za mobilno aplikacijo, zažene strežnik, prvič doda testne podatke in na koncu pokaže QR kodo za Expo Go. Za geslo (`sudo`) vpraša, kadar ga potrebuje. Če je vklopljen `ufw`, lokalnemu omrežju odpre vrata 8081.
+
+- `./run.sh --seed` ponastavi testne uporabnike in njihove treninge,
+- `./run.sh --stop` ustavi strežnik, podatki ostanejo.
 
 ## 🔧Ročni zagon
 
@@ -87,12 +92,11 @@ cd RAI/backend
 npm install
 ```
 
-Ustvari `.env` datoteke (v `RAI/.env` in `RAI/backend/.env` – glej [`RAI/README.md`](RAI/README.md)), nato:
+Ustvari `.env` datoteke in geslo za MQTT (`RAI/.env`, `RAI/backend/.env`, `passwordfile` – glej [`RAI/README.md`](RAI/README.md)), nato:
 
 ```bash
 cd RAI
-docker compose down -v
-docker compose up -d        # PostgreSQL + Mosquitto
+docker compose up -d db mosquitto faceid   # brez backenda, ta teče lokalno
 cd backend
 node db/seed.js             # testni podatki
 npm run dev                 # API na http://localhost:3000
@@ -135,14 +139,15 @@ Uporabnik potrebuje repo (zaradi compose + bind-mountanih `init.sql` in `mosquit
 ```bash
 git clone https://github.com/Svic-Majster/Projektna.git
 cd Projektna/RAI
-cp .env.example .env && cp backend/.env.example backend/.env   # vpiši gesla
+cp .env.example .env && cp backend/.env.example backend/.env   # vpiši gesla in JWT_SECRET
+
+# ustvari še mosquitto/config/passwordfile (glej RAI/README.md)
 
 docker compose pull                   # potegne slike z Docker Huba
 docker compose up -d
 ```
 
-> **Pozor:** v `RAI/backend/.env` morajo za Docker hostname-i kazati na imena servisov, ne na `localhost`:
-> `DB_HOST=db`, `MQTT_URL=mqtt://mosquitto:1883`, `FACE_SERVICE_URL=http://faceid:8000` (glej `RAI/backend/.env.example`).
+Naslove servisov (`DB_HOST`, `MQTT_URL`, `FACE_SERVICE_URL`) za Docker nastavi `docker-compose.yml`, zato lahko v `RAI/backend/.env` ostane `localhost`.
 
 Posamezno sliko lahko naložimo ročno: `docker pull <DOCKERHUB_USER>/svicmajster-backend:latest`.
 
