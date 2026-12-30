@@ -1,3 +1,5 @@
+import { escapeHtml } from './utils.js';
+
 let map = null;
 let activeCircles = [];
 let allData = [];
@@ -45,9 +47,9 @@ export async function pripraviZemljevid() {
                 
                 marker.bindPopup(`
                     <div style="font-family: sans-serif;">
-                        <h4 style="margin: 0 0 5px;">${lokacija.viri_ime}</h4>
-                        <p style="margin: 0 0 5px;"><strong>Kraj:</strong> ${lokacija.kraj || 'Neznano'}</p>
-                        <p style="margin: 0 0 5px;"><strong>Temp:</strong> ${temp !== null ? temp + '°C' : 'N/A'}</p>
+                        <h4 style="margin: 0 0 5px;">${escapeHtml(lokacija.viri_ime)}</h4>
+                        <p style="margin: 0 0 5px;"><strong>Kraj:</strong> ${escapeHtml(lokacija.kraj || 'Neznano')}</p>
+                        <p style="margin: 0 0 5px;"><strong>Temp:</strong> ${escapeHtml(temp !== null ? temp + '°C' : 'N/A')}</p>
                         <p style="margin: 0; color: ${jeEkstremno ? '#ef4444' : '#2563eb'}; font-weight: bold;">
                             <strong>Vremenski bonus: ${multiplier}x</strong>
                         </p>
@@ -94,7 +96,7 @@ function izrisiCone(prikazi) {
                     weight: 2
                 }).addTo(map);
                 
-                circle.bindPopup(`<b>Aktivna cona (10km):</b> ${lokacija.kraj} (${temp ?? 'N/A'}°C)`);
+                circle.bindPopup(`<b>Aktivna cona (10km):</b> ${escapeHtml(lokacija.kraj)} (${escapeHtml(temp ?? 'N/A')}°C)`);
                 activeCircles.push(circle);
             });
         }

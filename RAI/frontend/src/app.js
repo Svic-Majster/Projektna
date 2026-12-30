@@ -1,11 +1,11 @@
-import { login, register, getUserWorkouts, getUserDashboard } from './components/api.js';
+import { login, register, getUserWorkouts, getUserDashboard, clearAuthToken, setUnauthorizedHandler } from './components/api.js';
 import { renderUser } from './components/userProfile.js';
 import { renderWorkouts, clearWorkouts, setCurrentPage, initWorkoutFilters } from './components/workoutList.js';
 import { initNavbar, resetNavbar } from './components/navbar.js';
 import { prikaziLeaderboard } from './components/groupLeaderboard.js';
 import { renderDashboard } from './components/dashboard.js';
 import { initTheme } from './components/theme.js';
-import { initActiveDevicesRealtime } from './components/activeDevices.js';
+import { initActiveDevicesRealtime, stopActiveDevicesRealtime } from './components/activeDevices.js';
 
 initTheme();
 initWorkoutFilters();
@@ -74,7 +74,7 @@ function showApplication(user) {
     authView.hidden = true;
     appView.hidden = false;
 
-    initActiveDevicesRealtime(currentUser.id);
+    initActiveDevicesRealtime();
 
     initNavbar(async (target) => {
         if (target === 'home-view') {
@@ -94,6 +94,8 @@ function showApplication(user) {
 }
 
 function logout() {
+	clearAuthToken();
+	stopActiveDevicesRealtime();
     currentUser = null;
     loginForm.reset();
     clearWorkouts();
@@ -167,4 +169,11 @@ registerForm.addEventListener('submit', async (event) => {
 });
 
 logoutBtn.addEventListener('click', logout);
+
+setUnauthorizedHandler(() =>
+{
+	logout();
+	authError.textContent = 'Prijava je potekla. Prijavi se znova.';
+	authError.hidden      = false;
+});
 refreshBtn.addEventListener('click', loadWorkouts);

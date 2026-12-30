@@ -1,4 +1,5 @@
 import { updateUserProfile, uploadProfilePicture } from './api.js';
+import { escapeHtml } from './utils.js';
 const userName = document.getElementById('user-name');
 const userMeta = document.getElementById('user-meta');
 
@@ -70,22 +71,22 @@ export function renderUser(user) {
     profileInfo.innerHTML = `
     <label class="profile-field">
         <span>Ime</span>
-        <input id="profile-ime" type="text" value="${user.ime}" />
+        <input id="profile-ime" type="text" value="${escapeHtml(user.ime)}" />
     </label>
 
     <label class="profile-field">
         <span>Priimek</span>
-        <input id="profile-priimek" type="text" value="${user.priimek}" />
+        <input id="profile-priimek" type="text" value="${escapeHtml(user.priimek)}" />
     </label>
 
     <label class="profile-field">
         <span>Uporabniško ime</span>
-        <input id="profile-username-input" type="text" value="${user.username}" />
+        <input id="profile-username-input" type="text" value="${escapeHtml(user.username)}" />
     </label>
 
     <label class="profile-field">
         <span>E-pošta</span>
-        <input type="text" value="${user.email}" disabled />
+        <input type="text" value="${escapeHtml(user.email)}" disabled />
     </label>
 
     <label class="profile-field">
@@ -112,7 +113,7 @@ export function renderUser(user) {
     profileAvatarLetter.onclick = async () => {
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
-    fileInput.accept = 'image/*';
+    fileInput.accept = 'image/jpeg,image/png,image/webp,image/gif';
 
     fileInput.onchange = async (event) => {
         const file = event.target.files?.[0];

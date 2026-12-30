@@ -1,5 +1,40 @@
+import { File } from 'expo-file-system';
 import { env } from '../config/env';
-import type { AuthResponse } from '../types/auth';
+import type { LoginResponse } from '../types/auth';
+
+let auth_token: string | null                   = null;
+let on_unauthorized_handler: (() => void) | null = null;
+
+// Nastavi žeton, ki se pošilja z vsemi zahtevki; null ga odstrani.
+export function setAuthToken(token: string | null)
+{
+	auth_token = token;
+}
+
+// Nastavi funkcijo, ki se pokliče, ko strežnik zavrne žeton.
+export function setUnauthorizedHandler(handler: (() => void) | null)
+{
+	on_unauthorized_handler = handler;
+}
+
+// Vrne glavo z žetonom ali prazen objekt, če uporabnik ni prijavljen.
+function authHeaders(): Record<string, string>
+{
+	if (!auth_token) { return {}; }
+	return { Authorization: `Bearer ${auth_token}` };
+}
+
+// Odjavi uporabnika, če je strežnik zavrnil njegov žeton.
+function checkUnauthorized(status: number)
+{
+	if (status === 401 && auth_token) { on_unauthorized_handler?.(); }
+}
+
+// Pripravi sliko za FormData; Expo fetch podpira samo dele z bytes(), ne pa { uri }.
+function imagePart(uri: string, name: string)
+{
+	return { name, type: 'image/jpeg', bytes: () => new File(uri).bytes() } as any;
+}
 
 type RequestOptions = RequestInit & {
   path: string;
@@ -7,8 +42,6 @@ type RequestOptions = RequestInit & {
 
 export async function apiRequest<T>({ path, headers, ...options }: RequestOptions): Promise<T> {
   const url = `${env.apiBaseUrl}${path}`;
-  console.log('API URL:', url);
-  console.log('API OPTIONS:', options);
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
@@ -18,6 +51,7 @@ export async function apiRequest<T>({ path, headers, ...options }: RequestOption
       ...options,
       headers: {
         'Content-Type': 'application/json',
+		...authHeaders(),
         ...(headers || {}),
       },
       signal: controller.signal,
@@ -25,10 +59,9 @@ export async function apiRequest<T>({ path, headers, ...options }: RequestOption
 
     clearTimeout(timeout);
 
-    console.log('API STATUS:', response.status);
+	checkUnauthorized(response.status);
 
     const data = await response.json();
-    console.log('API DATA:', data);
 
     if (!response.ok) {
       throw new Error(data?.error || 'Napaka pri komunikaciji s strežnikom.');
@@ -56,19 +89,17 @@ export async function uploadProfilePicture(
 ) {
     const formData = new FormData();
 
-    formData.append('profilePicture', {
-        uri: imageUri,
-        name: 'profile.jpg',
-        type: 'image/jpeg',
-    } as any);
+    formData.append('profilePicture', imagePart(imageUri, 'profile.jpg'));
 
     const response = await fetch(
         `${env.apiBaseUrl}/users/profile/${userId}/avatar`,
         {
             method: 'POST',
+			headers: authHeaders(),
             body: formData,
         }
     );
+	checkUnauthorized(response.status);
 
     const data = await response.json();
 
@@ -83,11 +114,7 @@ export async function uploadProfilePicture(
 export async function faceLogin(identifier: string, imageUri: string) {
     const formData = new FormData();
     formData.append('identifier', identifier);
-    formData.append('image', {
-        uri: imageUri,
-        name: 'login.jpg',
-        type: 'image/jpeg',
-    } as any);
+    formData.append('image', imagePart(imageUri, 'login.jpg'));
 
     const response = await fetch(`${env.apiBaseUrl}/auth/face-login`, {
         method: 'POST',
@@ -100,7 +127,7 @@ export async function faceLogin(identifier: string, imageUri: string) {
         throw new Error(data?.error || 'Prijava z obrazom ni uspela.');
     }
 
-    return data as AuthResponse;
+    return data as LoginResponse;
 }
 
 // registracija obraza: poslje uporabnikId + vec slik
@@ -108,18 +135,14 @@ export async function faceEnroll(userId: number, imageUris: string[]) {
     const formData = new FormData();
     formData.append('uporabnikId', String(userId));
 
-    imageUris.forEach((uri, i) => {
-        formData.append('images', {
-            uri,
-            name: `enroll_${i}.jpg`,
-            type: 'image/jpeg',
-        } as any);
-    });
+    imageUris.forEach((uri, i) => { formData.append('images', imagePart(uri, `enroll_${i}.jpg`)); });
 
     const response = await fetch(`${env.apiBaseUrl}/auth/face-enroll`, {
         method: 'POST',
+		headers: authHeaders(),
         body: formData,
     });
+	checkUnauthorized(response.status);
 
     const data = await response.json();
 

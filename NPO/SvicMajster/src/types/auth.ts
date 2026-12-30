@@ -27,6 +27,11 @@ export type AuthResponse = {
     user: User;
 };
 
+export type LoginResponse = AuthResponse & {
+	token: string;
+	mqtt_token: string;
+};
+
 export type AuthResult = {
     success: boolean;
     message?: string;

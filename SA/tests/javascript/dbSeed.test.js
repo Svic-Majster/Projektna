@@ -60,7 +60,7 @@ describe('Testiranje baze - Seed.js skripta', () => {
         // Preverimo, če se počisti skupina
         expect(mockQuery).toHaveBeenNthCalledWith(2, 
             expect.stringContaining('DELETE FROM skupine'), 
-            ['TEST12']
+            ['TESTKODA1']
         );
 
         // Preverimo, če se na koncu posodobi skupni_xp za admina
@@ -69,7 +69,7 @@ describe('Testiranje baze - Seed.js skripta', () => {
             [1431, 1] 
         );
 
-        expect(mockQuery).createBtn = expect.stringContaining('INSERT INTO lokacije_treninga');
+		expect(mockQuery).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO lokacije_treninga'), expect.any(Array));
         
         expect(exitSpy).toHaveBeenCalledWith(0);
     });

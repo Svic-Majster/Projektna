@@ -51,7 +51,7 @@ npm run dev
 V brskalniku na tel. odpri (enak IP kot v .env):
 
 ```text
-https://TVOJ-LOCAL-IP:3000/api/health
+http://TVOJ-LOCAL-IP:3000/api/health
 ```
 
 Če vrne JSON datoteko, povezava z backendom deluje.

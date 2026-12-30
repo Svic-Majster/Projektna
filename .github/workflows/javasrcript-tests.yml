@@ -5,10 +5,12 @@ on:
     branches: [ "main", "master" ]
     paths:
       - 'RAI/**'
+      - 'SA/tests/javascript/**'
   pull_request:
     branches: [ "main", "master" ]
     paths:
       - 'RAI/**'
+      - 'SA/tests/javascript/**'
 
 jobs:
   js-tests:

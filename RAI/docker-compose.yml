@@ -12,6 +12,11 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
   mosquitto:
     image: eclipse-mosquitto:2
@@ -34,7 +39,8 @@ services:
     container_name: svicmajster_face
     restart: always
     ports:
-      - "8000:8000"
+      # samo lokalno: servis nima prijave, dostop preverja backend
+      - "127.0.0.1:8000:8000"
     environment:
       - FACE_THRESHOLD=50
     volumes:
@@ -50,16 +56,26 @@ services:
     restart: always
     ports:
       - "3000:3000"
-    # POZOR: v .env nastavi hostname-e na imena servisov, ne localhost:
-    #   DB_HOST=db
-    #   MQTT_URL=mqtt://mosquitto:1883
-    #   FACE_SERVICE_URL=http://faceid:8000
     env_file: ./backend/.env
+    # naslovi znotraj docker omrezja; prepisejo localhost vrednosti iz .env
+    environment:
+      - PORT=3000
+      - DB_HOST=db
+      - DB_PORT=5432
+      - MQTT_URL=mqtt://mosquitto:1883
+      - FACE_SERVICE_URL=http://faceid:8000
+    volumes:
+      # profilne slike prezivijo ponovno ustvarjanje zabojnika
+      - uploads:/app/backend/uploads
     depends_on:
-      - db
-      - mosquitto
-      - faceid
+      db:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+      faceid:
+        condition: service_started
 
 volumes:
+  uploads:
   postgres_data:
   face_models:

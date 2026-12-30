@@ -10,10 +10,10 @@ import {
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { faceLogin } from '../lib/api';
-import type { User } from '../types/auth';
+import type { LoginResponse } from '../types/auth';
 
 type Props = {
-    onSuccess: (user: User) => void;
+    onSuccess: (session: LoginResponse) => void;
     onCancel: () => void;
 };
 
@@ -62,7 +62,7 @@ export default function FaceLoginScreen({ onSuccess, onCancel }: Props) {
             if (!photo?.uri) throw new Error('Zajem slike ni uspel.');
 
             const data = await faceLogin(identifier.trim(), photo.uri);
-            onSuccess(data.user);
+            onSuccess(data);
         } catch (error) {
             Alert.alert(
                 'Prijava ni uspela',

@@ -1,89 +1,88 @@
 const mqtt = require('mqtt');
 const { handleWorkoutTopic } = require('./handlers/workoutHandler');
+const { MQTT_AUDIENCE, verifyToken } = require('../middleware/auth');
 
-const MQTT_URL = process.env.MQTT_URL || 'mqtt://localhost:1883';
-const MQTT_USER = process.env.MQTT_USER;
+const MQTT_URL      = process.env.MQTT_URL || 'mqtt://localhost:1883';
+const MQTT_USER     = process.env.MQTT_USER;
 const MQTT_PASSWORD = process.env.MQTT_PASSWORD;
 
-const globalniAktivniTreningi = {};
+// uporabniki, ki trenutno trenirajo
+const active_users = new Set();
 
-function startMqttClient(io) {
-    const client = mqtt.connect(MQTT_URL, {
-        username: MQTT_USER,
-        password: MQTT_PASSWORD,
-        reconnectPeriod: 5000,
-    });
+/*
+ * Preveri žeton v sporočilu in obdela trening.
+ * Uporabnika določi žeton, ne uporabnik_id iz sporočila.
+ */
+async function processMessage(io, topic, message)
+{
+	let payload;
+	try
+	{
+		payload = JSON.parse(message.toString());
+	}
+	catch
+	{
+		console.warn(`[MQTT] Sporočilo na [${topic}] ni veljaven JSON.`);
+		return;
+	}
 
-    client.on('connect', () => {
-        console.log('MQTT povezan');
+	// žeton se ne sme posredovati naprej
+	const { token, ...data } = payload ?? {};
+	const user_id            = verifyToken(token, MQTT_AUDIENCE);
+	if (!user_id)
+	{
+		console.warn(`[MQTT] Sporočilo na [${topic}] nima veljavnega žetona.`);
+		return;
+	}
+	data.uporabnik_id = user_id;
 
-        client.subscribe(['app/workouts/start', 'app/workouts/stop', 'app/workouts/location'], (err) => {
-            if (err) {
-                console.error('Napaka pri subscribe:', err.message);
-            } else {
-                console.log('MQTT topici prijavljeni (start, stop, location)');
-            }
-        });
-    });
+	await handleWorkoutTopic(topic, data);
 
-    client.on('message', async (topic, message) => {
-        try {
-            const rawString = message.toString();
-            let payload;
-            try {
-                payload = JSON.parse(rawString);
-            } catch {
-                payload = { sporocilo: rawString };
-            }
+	if (topic.endsWith('stop')) { active_users.delete(user_id); }
+	else { active_users.add(user_id); }
 
-            if (topic === 'app/workouts/stop' && payload.status === 'izpad_povezave') {
-                console.log(`[MQTT LWT] Zaznan nepričakovan izpad naprave za uporabnika #${payload.uporabnik_id}!`);
-            }
+	io.emit('global-active-count', { count: active_users.size });
+	io.to(`user_${user_id}`).emit('mqtt-device-update', {
+		topic,
+		data,
+		timestamp: new Date().toISOString(),
+	});
+}
 
-            await handleWorkoutTopic(topic, payload);
+// Poveže se z brokerjem in posluša sporočila o treningih.
+function startMqttClient(io)
+{
+	const client = mqtt.connect(MQTT_URL, {
+		username: MQTT_USER,
+		password: MQTT_PASSWORD,
+		reconnectPeriod: 5000,
+	});
 
-            if (io) {
-                const mqttUserId = payload.uporabnik_id || payload.user_id;
+	// sporočila obdelujemo po vrsti, da lokacija ne prehiti začetka treninga
+	let queue = Promise.resolve();
 
-                if (mqttUserId) {
-                    if (topic.endsWith('start')) {
-                        globalniAktivniTreningi[mqttUserId] = true;
-                    } else if (topic.endsWith('stop')) {
-                        globalniAktivniTreningi[mqttUserId] = false;
-                    } else if (topic.endsWith('location')) {
-                        globalniAktivniTreningi[mqttUserId] = true;
-                    }
+	client.on('connect', () =>
+	{
+		console.log('MQTT povezan');
 
-                    const skupnoAktivnih = Object.values(globalniAktivniTreningi).filter(v => v === true).length;
-                    console.log(`[Socket.io] Oddajam globalno število aktivnih: ${skupnoAktivnih}`);
+		client.subscribe(['app/workouts/start', 'app/workouts/stop', 'app/workouts/location'], (err) =>
+		{
+			if (err) { console.error('Napaka pri subscribe:', err.message); }
+			else { console.log('MQTT topici prijavljeni (start, stop, location)'); }
+		});
+	});
 
-                    io.emit('global-active-count', { count: skupnoAktivnih });
+	client.on('message', (topic, message) =>
+	{
+		queue = queue.then(() => processMessage(io, topic, message)).catch((err) => { console.error('MQTT napaka pri obdelavi:', err.message); });
+	});
 
-                    const roomName = `user_${mqttUserId}`;
-                    io.to(roomName).emit('mqtt-device-update', {
-                        topic: topic,
-                        data: payload,
-                        timestamp: new Date().toISOString()
-                    });
-                } else {
-                    console.warn(`[Websocket] Sporočilo nima uporabnik_id. Ne bo posredovano.`);
-                }
-            } else {
-                console.error("[Websocket] Objekt 'io' ni na voljo v MQTT odjemalcu!");
-            }
+	client.on('error', (err) => { console.error('MQTT error:', err.message); });
 
-        } catch (err) {
-            console.error('MQTT napaka pri obdelavi:', err.message);
-        }
-    });
-
-    client.on('error', (err) => {
-        console.error('MQTT error:', err.message);
-    });
-
-    return client;
+	return client;
 }
 
 module.exports = {
-    startMqttClient,
+	processMessage,
+	startMqttClient,
 };

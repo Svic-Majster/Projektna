@@ -1,5 +1,6 @@
 const bcrypt = require('bcrypt');
 const db = require('../db');
+const { createTokens } = require('../middleware/auth');
 
 const FACE_SERVICE_URL = process.env.FACE_SERVICE_URL || 'http://localhost:8000';
 
@@ -80,7 +81,8 @@ exports.login = async (req, res) => {
 
         res.json({
             message: 'Prijava uspešna',
-            user: javniUporabnik(user)
+            user: javniUporabnik(user),
+			...createTokens(user.id),
         });
 
     } catch (err) {
@@ -158,7 +160,8 @@ exports.faceLogin = async (req, res) => {
 
         res.json({
             message: 'Prijava z obrazom uspešna',
-            user: javniUporabnik(user)
+            user: javniUporabnik(user),
+			...createTokens(user.id),
         });
 
     } catch (err) {
@@ -170,11 +173,8 @@ exports.faceLogin = async (req, res) => {
 // Registracija obraza — slike posredujemo face servisu, ki nauči model uporabnika
 exports.faceEnroll = async (req, res) => {
     try {
-        const uporabnikId = req.body.uporabnikId;
+		const uporabnikId = req.user_id;
 
-        if (!uporabnikId) {
-            return res.status(400).json({ error: 'Manjka uporabnikId' });
-        }
         if (!req.files || req.files.length === 0) {
             return res.status(400).json({ error: 'Manjkajo slike' });
         }

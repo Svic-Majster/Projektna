@@ -7,6 +7,7 @@ import Paho from 'paho-mqtt';
 type WorkoutScreenProps = {
     sport: 'tek' | 'kolesarjenje' | 'hoja';
     uporabnikId: number;
+	mqttToken: string | null;
     mqttClient: Paho.Client | null;
     onFinishWorkout: (trajanjeSekunde: number, razdaljaKm: number) => void;
 };
@@ -25,7 +26,7 @@ const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: numbe
     return R * c;
 };
 
-export default function WorkoutScreen({ sport, uporabnikId, mqttClient, onFinishWorkout }: WorkoutScreenProps) {
+export default function WorkoutScreen({ sport, uporabnikId, mqttToken, mqttClient, onFinishWorkout }: WorkoutScreenProps) {
     const [seconds, setSeconds] = useState(0);
     const [location, setLocation] = useState<Location.LocationObject | null>(null);
     const [gpsError, setGpsError] = useState<string | null>(null);
@@ -97,7 +98,7 @@ export default function WorkoutScreen({ sport, uporabnikId, mqttClient, onFinish
                     
                     if (mqttClient && mqttClient.isConnected()) {
                         const payload = JSON.stringify({
-                            uporabnik_id: uporabnikId,
+							token: mqttToken,
                             latitude: latitude,
                             longitude: longitude,
                             hitrost: speed || 0
@@ -118,7 +119,7 @@ export default function WorkoutScreen({ sport, uporabnikId, mqttClient, onFinish
                 locationSubscription.remove();
             }
         };
-    }, [uporabnikId, mqttClient, isCountingDown]);
+    }, [mqttToken, mqttClient, isCountingDown]);
 
     const formatTime = (totalSeconds: number) => {
         const hrs = Math.floor(totalSeconds / 3600);

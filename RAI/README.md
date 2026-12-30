@@ -1,85 +1,86 @@
-# Idejni načrt za zbiranje in obdelavo podatkov
+# RAI – backend, spletni vmesnik, face-service in scraper
 
-### Senzorski podatki:
+Pregled celotnega projekta je v [glavnem README](../README.md).
 
-Senzorske podatke pridobimo s pomočjo pospeškometra, GPS-a, in kamere.
-Te podatke uporabimo za izračun točk, na primer:
-- **Pospeškometer** -> večji šum v pridobljenih podatkih pomeni večjo intenzivnost, kar prinese več točk
-- **GPS** -> Večja pretečena razdalja, premagana višinska razlika -> več točk
-- **Kamera** -> FaceID prepoznava obraza za prijavo
+| Mapa | Namen |
+| ---- | ----- |
+| `backend/` | Express API, MQTT odjemalec, dostop do PostgreSQL |
+| `frontend/` | spletni vmesnik, ki ga streže backend |
+| [`face-service/`](face-service/README.md) | prepoznava obraza (FastAPI) |
+| `scraper/` | zajem vremena (ARSO), zažene ga backend |
+| `mosquitto/` | nastavitve MQTT brokerja |
 
-### Zunanji podatki:
-
-Podatke pridobimo s "strganjem" spleta -> vreme in promet. Te uporabimo za izračun bonusov (npr. 1.5 x točk), s preverjanjem vremenskih razmer, ekstremne razmere prinesejo več točk, ker je uporabnik treniral v težkih pogojih. S preverjanjem prometa preverimo območje treninga, trening v območju z manj izpusti (čist zrak) lahko prinese več točk.
-
-### Primer Podatkovnega modela 
+## Podatkovni model
 
 ![PodatkovniModel](podatkovniModel.webp)
 
+## Nastavitev
 
-### Backend setup
+### 1. Datoteke `.env`
 
-Inštaliraj pakete v mapi backend.
-```
-npm install
-```
+V mapi `RAI`:
 
-Ustvari /.env/ datoteko v root projekta (Spremeni geslo).
-```
-DB_USER=SvicMajsterAdmin
-DB_PASSWORD=tvoje_geslo
-DB_PORT=5432
-DB_DATABASE=svicmajster
+```bash
+cp .env.example .env
 ```
 
-Ustvari /backend/.env/ datoteko (Spremeni geslo).
-```
-PORT=3000
-
-DB_USER=SvicMajsterAdmin
-DB_PASSWORD=tvoje_geslo
-DB_DATABASE=svicmajster
-DB_HOST=localhost
-DB_PORT=5432
-
-MQTT_URL=mqtt://localhost:1883
-MQTT_USER=SvicMajsterAdmin
-MQTT_PASSWORD=tvoje_geslo
-
-FACE_SERVICE_URL=https://localhost:8000
+```bash
+cp backend/.env.example backend/.env
 ```
 
-Ustvari `/mosquitto/config/passwordfile` za MQTT prijavo
+V obeh nastavi isto `DB_PASSWORD`, v `backend/.env` pa še `MQTT_PASSWORD` in `JWT_SECRET`. Ključ ustvariš z:
 
-Napolni passwordfile z podatki:
-```
-mosquitto_passwd -b /mosquitto/config/passwordfile SvicMajsterAdmin tvoje_geslo
-```
-
-Zaženi aplikacijo Docker Desktop. Zaženi docker-compose.yml file:
-```
-docker compose down -v
-docker-compose up -d
+```bash
+openssl rand -hex 32
 ```
 
-Vnos testnih podatkov:
-```
-node db/seed.js
+Brez `JWT_SECRET` backend ob vsakem zagonu ustvari nov ključ, zato se morajo uporabniki po ponovnem zagonu znova prijaviti.
+
+### 2. Geslo za MQTT
+
+Broker brez datoteke `mosquitto/config/passwordfile` ne deluje. Uporabi isto ime in geslo kot v `MQTT_USER` in `MQTT_PASSWORD`:
+
+```bash
+docker run --rm -v "$PWD/mosquitto/config:/mosquitto/config" eclipse-mosquitto:2 mosquitto_passwd -b -c /mosquitto/config/passwordfile SvicMajsterAdmin tvoje_geslo
 ```
 
-Inštalacija python knjižnic
-```
-py -m pip install -r requirements.txt
+## Zagon v Dockerju
+
+```bash
+docker compose up --build -d
 ```
 
-Zagon strežnika:
-```
-npm run dev
+Naslove servisov znotraj Dockerja nastavi `docker-compose.yml`, zato lahko v `backend/.env` ostane `localhost`.
+
+Testni podatki (skripto lahko poženeš večkrat):
+
+```bash
+docker compose exec backend node db/seed.js
 ```
 
-Preveri delovanje na:
+## Lokalni razvoj
+
+Backend teče lokalno, ostali servisi v Dockerju:
+
+```bash
+docker compose up -d db mosquitto faceid
 ```
-http://localhost:3000
-http://localhost:3000/api/health
-http://localhost:3000/index.html
+
+```bash
+cd backend && npm install && npm run dev
 ```
+
+Scraper potrebuje Python in knjižnico `requests` (glej [`requirements.txt`](../requirements.txt)). Če `python3` ni na poti, nastavi `PYTHON_BIN`.
+
+Preveri delovanje: <http://localhost:3000/api/health> in <http://localhost:3000>.
+
+## Prijava in dostop
+
+- `POST /api/auth/login` in `/api/auth/face-login` vrneta `token` in `mqtt_token`.
+- REST zahtevki in Socket.IO uporabljajo `token` (`Authorization: Bearer <token>`).
+- MQTT sporočila `app/workouts/*` morajo vsebovati polje `token` z vrednostjo `mqtt_token`. Uporabnika določi žeton.
+- Uporabnik vidi in spreminja samo svoje podatke, lestvico skupine pa vidijo samo člani.
+
+## Prekinjena povezava med treningom
+
+Če telefon izgubi povezavo, backend počaka 5 minut. Če se naprava ne oglasi, trening zaključi s časom in razdaljo iz prejetih GPS točk.

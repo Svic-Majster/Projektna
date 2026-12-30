@@ -20,7 +20,3 @@ cd ..\..
 
 echo zagon Expo v novem oknu
 start cmd /k "cd NPO\SvicMajster && npx expo start"
-
-echo zagon backend streznika
-cd RAI\backend
-npm run dev

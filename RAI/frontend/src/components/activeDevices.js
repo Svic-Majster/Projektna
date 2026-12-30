@@ -1,7 +1,21 @@
+import { getAuthToken } from './api.js';
+import { escapeHtml } from './utils.js';
+
 let socket = null;
 const cachedDevices = {};
 
-export function initActiveDevicesRealtime(trenutniUporabnikId) {
+// Prekine povezavo ob odjavi, da naslednji uporabnik ne vidi tujih podatkov.
+export function stopActiveDevicesRealtime()
+{
+	socket?.disconnect();
+	socket = null;
+
+	delete cachedDevices['trenutni_trening'];
+	const table_body = document.getElementById('mqtt-devices-table-body');
+	if (table_body) { table_body.innerHTML = ''; }
+}
+
+export function initActiveDevicesRealtime() {
     if (socket) return;
 
     if (typeof io === 'undefined') {
@@ -9,14 +23,10 @@ export function initActiveDevicesRealtime(trenutniUporabnikId) {
         return;
     }
 
-    socket = io();
+    socket = io({ auth: { token: getAuthToken() } });
 
     socket.on('connect', () => {
         console.log("Uspešno povezan na real-time strežnik naprav.");
-        
-        if (trenutniUporabnikId) {
-            socket.emit('pridruzitev-uporabniku', trenutniUporabnikId);
-        }
     });
 
     socket.on('global-active-count', (payload) => {
@@ -82,10 +92,10 @@ function renderDevicesTable() {
         const tr = document.createElement('tr');
         tr.style.borderBottom = '1px solid var(--border)';
         tr.innerHTML = `
-            <td style="padding: 10px 12px; font-family: monospace;">${d.naprava}</td>
-            <td style="padding: 10px 12px; font-weight: bold; color: #2563eb;">${d.workout.toUpperCase()}</td>
-            <td style="padding: 10px 12px;">${d.lokacija}</td>
-            <td style="padding: 10px 12px; color: var(--text-muted); font-size: 0.9em;">${d.time}</td>
+            <td style="padding: 10px 12px; font-family: monospace;">${escapeHtml(d.naprava)}</td>
+            <td style="padding: 10px 12px; font-weight: bold; color: #2563eb;">${escapeHtml(d.workout.toUpperCase())}</td>
+            <td style="padding: 10px 12px;">${escapeHtml(d.lokacija)}</td>
+            <td style="padding: 10px 12px; color: var(--text-muted); font-size: 0.9em;">${escapeHtml(d.time)}</td>
         `;
         tableBody.appendChild(tr);
     });

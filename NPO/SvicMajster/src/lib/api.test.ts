@@ -1,5 +1,10 @@
-import { apiRequest, updateUserProfile, joinGroup } from './api';
+import { apiRequest, updateUserProfile, joinGroup, setAuthToken, setUnauthorizedHandler, faceEnroll } from './api';
+import { convertFormDataAsync } from 'expo/src/winter/fetch/convertFormData';
 import { env } from '../config/env';
+
+jest.mock('expo-file-system', () => ({
+	File: jest.fn((path: string) => ({ bytes: async () => new TextEncoder().encode(`vsebina ${path}`) })),
+}));
 
 const mockFetch = jest.fn();
 global.fetch = mockFetch as unknown as typeof fetch;
@@ -56,6 +61,46 @@ describe('apiRequest', () => {
       'Napaka pri komunikaciji s strežnikom.'
     );
   });
+});
+
+describe('auth token', () =>
+{
+	afterEach(() =>
+	{
+		setAuthToken(null);
+		setUnauthorizedHandler(null);
+	});
+
+	it('is sent with requests and triggers the handler when rejected', async () =>
+	{
+		const on_unauthorized = jest.fn();
+		setAuthToken('abc');
+		setUnauthorizedHandler(on_unauthorized);
+		mockFetch.mockResolvedValue(errorResponse({ error: 'Prijava je potrebna.' }, 401));
+
+		await expect(apiRequest({ path: '/x' })).rejects.toThrow('Prijava je potrebna.');
+		expect(mockFetch.mock.calls[0][1].headers.Authorization).toBe('Bearer abc');
+		expect(on_unauthorized).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('image upload', () =>
+{
+	it('sends files in a form Expo fetch can encode', async () =>
+	{
+		const parts: [string, unknown][] = [];
+		const append = jest.spyOn(FormData.prototype, 'append').mockImplementation((name: string, value: unknown) => { parts.push([name, value]); });
+		mockFetch.mockResolvedValue(okResponse({}));
+
+		await faceEnroll(3, ['file:///a.jpg', 'file:///b.jpg']);
+		append.mockRestore();
+
+		const { body } = await convertFormDataAsync({ entries: () => parts } as any, 'meja');
+		const text     = new TextDecoder().decode(body);
+		expect(text).toContain('name="images"; filename="enroll_0.jpg"');
+		expect(text).toContain('content-type: image/jpeg');
+		expect(text).toContain('vsebina file:///b.jpg');
+	});
 });
 
 describe('endpoint helpers', () => {

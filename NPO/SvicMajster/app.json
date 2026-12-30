@@ -25,7 +25,8 @@
         {
           "cameraPermission": "Aplikacija potrebuje dostop do kamere za prijavo in registracijo z obrazom."
         }
-      ]
+      ],
+      "expo-status-bar"
     ]
   }
 }
