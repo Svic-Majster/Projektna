@@ -22,6 +22,9 @@ Vsak uporabnik ima svoj model v `models/lbph_<user_id>.yml`.
 | `FACE_MODELS_DIR` | `./models` | kam se shranijo modeli |
 | `FACE_THRESHOLD`  | `50` | meja ujemanja — nižje je strožje |
 | `ORV_PATH` | `../../ORV` | pot do ORV skript (obdelava slik) |
+| `PIPR_PATH` | `../../PiPR` | pot do porazdeljene obdelave |
+
+`/enroll` slike porazdeli med delavce iz `PiPR/delavci.txt` (glej `PiPR/README.md`); brez te datoteke jih obdela sam.
 
 ## Zagon (lokalno)
 

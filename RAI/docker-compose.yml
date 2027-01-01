@@ -46,6 +46,8 @@ services:
     volumes:
       # samo nauceni modeli (nastajajo ob enroll); ORV je zdaj zapecen v sliki
       - face_models:/app/models
+      # primontirano zaradi delavci.txt, ki ni del slike
+      - ../PiPR:/app/pipr:ro
 
   backend:
     build:

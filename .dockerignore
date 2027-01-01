@@ -22,6 +22,8 @@
 # ORV: skripte zapecemo, izkljucimo pa podatke, naucene modele in teste
 ORV/*.yml
 ORV/testing/
+PiPR/delavci.txt
+PiPR/izhod/
 
 # editorji / ostalo
 **/.vscode/

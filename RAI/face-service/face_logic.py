@@ -5,11 +5,13 @@ model na uporabnika: vsak uporabnik dobi models/lbph_<user_id>.yml,
 treniran na registracijskih slikah.
 
 enroll in verify zaganjata isti postopek: zaznaj obraz -> obrezi ->
-clahe obdelava -> resize.
+clahe obdelava -> resize. enroll ga porazdeli med delavce (PiPR).
 """
 
 import os
 import sys
+import tempfile
+
 import cv2
 import numpy as np
 
@@ -20,14 +22,20 @@ ORV_PATH = os.environ.get(
 if ORV_PATH not in sys.path:
     sys.path.insert(0, ORV_PATH)
 
-# deljena obdelava in augmentacija iz ORV (procesiraj_slike.py)
+# deljena obdelava iz ORV (procesiraj_slike.py)
 try:
-    from procesiraj_slike import izboljsaj_kontrast_obraza, augmentiraj_svetlost
+    from procesiraj_slike import izboljsaj_kontrast_obraza
 except ImportError as e:
     raise RuntimeError(
         f"ne najdem ORV skript v '{ORV_PATH}'. "
         f"nastavi ORV_PATH ali primontiraj mapo ORV. ({e})"
     )
+
+# porazdeljena obdelava registracijskih slik (v dockerju prek PIPR_PATH)
+sys.path.insert(0, os.environ.get(
+    "PIPR_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "PiPR")
+))
+import koordinator  # noqa: E402
 
 # nastavitve (lahko prek env)
 MODELS_DIR = os.environ.get(
@@ -75,14 +83,29 @@ def detect_and_prepare(bgr_image):
     return cv2.resize(processed, FACE_SIZE)
 
 
-def _augment(face_gray):
-    # dodatne ucne variante iz orv: temneje, svetleje, zrcaljeno
-    return [
-        face_gray,
-        augmentiraj_svetlost(face_gray, 0.7),
-        augmentiraj_svetlost(face_gray, 1.3),
-        cv2.flip(face_gray, 1),
-    ]
+def _process_images(image_bytes_list):
+    # obdela slike na delavcih iz PiPR/delavci.txt; vrne (ucni vzorci, stevilo slik z obrazom)
+    with tempfile.TemporaryDirectory() as tmp:
+        vhod = os.path.join(tmp, "vhod")
+        izhod = os.path.join(tmp, "izhod")
+        os.makedirs(vhod)
+        for i, raw in enumerate(image_bytes_list):
+            with open(os.path.join(vhod, f"{i}.jpg"), "wb") as f:
+                f.write(raw)
+
+        zbiralnik = koordinator.Zbiralnik(izhod)
+        poti = koordinator.najdi_slike(vhod)
+        delavci = koordinator.preberi_delavce()
+        if delavci:
+            koordinator.porazdeljeno(poti, delavci, 1, zbiralnik, vhod)
+        else:
+            koordinator.lokalno(poti, zbiralnik, vhod)
+        print(f"obdelava slik: {zbiralnik.po_delavcih}", flush=True)
+
+        imena = sorted(os.listdir(izhod))
+        # np.fromfile namesto cv2.imread, ker ta na Windows ne podpira sumnikov v poti
+        samples = [cv2.imdecode(np.fromfile(os.path.join(izhod, ime), np.uint8), cv2.IMREAD_GRAYSCALE) for ime in imena]
+        return samples, sum(ime.endswith("_osnovna.png") for ime in imena)
 
 
 def _load_model(user_id):
@@ -104,21 +127,8 @@ def _load_model(user_id):
 
 def enroll(user_id, image_bytes_list):
     # nauci (ali znova nauci) uporabnikov model iz registracijskih slik
-    samples = []
-    used = 0
-    skipped = 0
-
-    for raw in image_bytes_list:
-        img = decode_image(raw)
-        if img is None:
-            skipped += 1
-            continue
-        face = detect_and_prepare(img)
-        if face is None:
-            skipped += 1
-            continue
-        samples.extend(_augment(face))
-        used += 1
+    samples, used = _process_images(image_bytes_list)
+    skipped = len(image_bytes_list) - used
 
     if used == 0:
         return {"ok": False, "reason": "obraz_ni_zaznan", "used": 0, "skipped": skipped}
