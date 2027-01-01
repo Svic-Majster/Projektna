@@ -59,3 +59,7 @@ lbph_model.yml
 RAI/backend/uploads/
 
 animacija/
+
+# PiPR obdelane slike obrazov in naslovi delavcev
+PiPR/izhod/
+PiPR/delavci.txt
