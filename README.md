@@ -159,7 +159,7 @@ Posamezno sliko lahko naložimo ročno: `docker pull <DOCKERHUB_USER>/svicmajste
 
 Sistem za prijavo/registracijo z obrazom:
 
-1. **Zajem** – mobilna aplikacija zajame obraz iz treh smeri (naravnost, levo, desno).
+1. **Zajem** – mobilna aplikacija zajame 6 slik obraza, po dve iz vsake smeri (naravnost, levo, desno).
 2. **Obdelava** – slike se pretvorijo v sivinske, zglajene (Gaussian Blur) in kontrastno izboljšane (CLAHE).
 3. **Model** – OpenCV **LBPH Face Recognizer** preveri podobnost; rezultat je `POTRJEN` / `ZAVRNJEN`.
 
