@@ -78,7 +78,7 @@ Slike se pošljejo backendu, ta pa jih preveri s face servisom
 
 ### Kako deluje
 
-- **Registracija obraza:** Profil → "Dodaj Face ID" → zajem iz treh smeri
+- **Registracija obraza:** Profil → "Dodaj Face ID" → zajem 6 slik, po dve iz treh smeri
   (naravnost, levo, desno). Slike gredo na `POST /api/auth/face-enroll`.
 - **Prijava z obrazom:** Prijavni zaslon → "Prijava z obrazom" → vnesi
   email/uporabnisko ime in zajemi obraz. Slika gre na

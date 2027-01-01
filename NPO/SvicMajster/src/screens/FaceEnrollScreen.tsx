@@ -22,11 +22,12 @@ const STEPS = [
     { key: 'levo', navodilo: 'Obrni glavo rahlo v levo' },
     { key: 'desno', navodilo: 'Obrni glavo rahlo v desno' },
 ];
+const SLIK_NA_SMER = 2;
+const VSEH_SLIK = STEPS.length * SLIK_NA_SMER;
 
 export default function FaceEnrollScreen({ userId, onDone, onCancel }: Props) {
     const cameraRef = useRef<CameraView>(null);
     const [permission, requestPermission] = useCameraPermissions();
-    const [stepIndex, setStepIndex] = useState(0);
     const [uris, setUris] = useState<string[]>([]);
     const [busy, setBusy] = useState(false);
 
@@ -54,8 +55,9 @@ export default function FaceEnrollScreen({ userId, onDone, onCancel }: Props) {
         );
     }
 
-    const step = STEPS[stepIndex];
-    const isLast = stepIndex === STEPS.length - 1;
+    // smer doloca stevilo ze zajetih slik (2x naravnost, 2x levo, 2x desno)
+    const step = STEPS[Math.floor(uris.length / SLIK_NA_SMER)];
+    const isLast = uris.length === VSEH_SLIK - 1;
 
     const handleCapture = async () => {
         if (!cameraRef.current || busy) return;
@@ -68,11 +70,10 @@ export default function FaceEnrollScreen({ userId, onDone, onCancel }: Props) {
             const nextUris = [...uris, photo.uri];
 
             if (!isLast) {
-                // pojdi na naslednjo smer
+                // pojdi na naslednjo sliko
                 setUris(nextUris);
-                setStepIndex(stepIndex + 1);
             } else {
-                // zadnji korak -> poslji vse slike na streznik
+                // zadnja slika -> poslji vse slike na streznik
                 const data = await faceEnroll(userId, nextUris);
                 Alert.alert(
                     'Obraz registriran',
@@ -94,9 +95,9 @@ export default function FaceEnrollScreen({ userId, onDone, onCancel }: Props) {
         <View style={styles.container}>
             <Text style={styles.title}>Registracija obraza</Text>
             <Text style={styles.stepCount}>
-                Korak {stepIndex + 1} / {STEPS.length}
+                Slika {uris.length + 1} / {VSEH_SLIK}
             </Text>
-            <Text style={styles.navodilo}>{step.navodilo}</Text>
+            <Text style={styles.navodilo}>{step.navodilo} ({(uris.length % SLIK_NA_SMER) + 1}/{SLIK_NA_SMER})</Text>
 
             <View style={styles.cameraWrap}>
                 <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="front" />
