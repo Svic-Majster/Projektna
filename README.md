@@ -19,6 +19,7 @@ Repozitorij je razdeljen na module, vsak pokriva svoj del projekta:
 | [`NPO/`](NPO/) | Mobilna aplikacija ŠvicMajster                   | React Native, Expo, TypeScript              |
 | [`RAI/`](RAI/) | Backend, spletni frontend, face-service, scraper | Node.js, Express, PostgreSQL, MQTT, FastAPI |
 | [`ORV/`](ORV/) | Zajem in prepoznava obraza                       | Python, OpenCV (LBPH)                       |
+| [`PiPR/`](PiPR/) | Porazdeljena obdelava slik obrazov             | Python, TCP, multiprocessing                |
 | [`SA/`](SA/)   | Avtomatizirani testi                             | Jest, pytest                                |
 
 ```
@@ -32,6 +33,7 @@ Projektna/
 │   ├── mosquitto/        # MQTT broker konfiguracija
 │   └── docker-compose.yml
 ├── ORV/                  # skripte za zajem in LBPH model
+├── PiPR/                 # porazdeljena obdelava slik obrazov
 ├── SA/tests/             # JS in Python testi
 └── .github/workflows/    # CI (GitHub Actions)
 ```

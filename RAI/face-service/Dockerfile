@@ -16,6 +16,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY ORV/ /app/orv/
 ENV ORV_PATH=/app/orv
 
+# porazdeljena obdelava registracijskih slik
+COPY PiPR/ /app/pipr/
+ENV PIPR_PATH=/app/pipr
+
 COPY RAI/face-service/ .
 
 ENV FACE_MODELS_DIR=/app/models
