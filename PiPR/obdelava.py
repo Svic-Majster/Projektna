@@ -14,6 +14,7 @@ sys.path.insert(0, os.environ.get("ORV_PATH", os.path.join(os.path.dirname(os.pa
 from procesiraj_slike import augmentiraj_svetlost, izboljsaj_kontrast_obraza  # noqa: E402
 
 VELIKOST_OBRAZA = (200, 200)
+NAJVECJA_STRAN  = 1000  # vecje slike (npr. z mobitela) pomanjsamo, sicer je iskanje obraza zelo pocasno
 VARIANTE        = ["osnovna", "temno", "svetlo", "zrcaljeno"]  # vrstni red izhoda obdelaj_sliko
 
 kaskada = cv2.CascadeClassifier(os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml"))
@@ -25,6 +26,8 @@ def obdelaj_sliko(argumenti: tuple[str, bytes]) -> tuple[str, list[bytes]]:
 	if not surovo: return ime, []
 	slika = cv2.imdecode(np.frombuffer(surovo, np.uint8), cv2.IMREAD_COLOR)
 	if slika is None: return ime, []
+	faktor = NAJVECJA_STRAN / max(slika.shape[:2])
+	if faktor < 1: slika = cv2.resize(slika, None, fx=faktor, fy=faktor, interpolation=cv2.INTER_AREA)
 
 	siva   = cv2.cvtColor(slika, cv2.COLOR_BGR2GRAY)
 	obrazi = kaskada.detectMultiScale(siva, scaleFactor=1.1, minNeighbors=5, minSize=(80, 80))

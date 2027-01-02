@@ -7,6 +7,7 @@ Zagon: python delavec.py
 
 import argparse
 import multiprocessing as mp
+from multiprocessing.pool import ThreadPool
 import os
 import signal
 import socket
@@ -40,10 +41,14 @@ def obravnavaj_povezavo(sock: socket.socket, naslov: str, pool) -> None:
 	try:
 		with sock:
 			while True:
+				t0           = time.perf_counter()
 				glava, slike = prejmi(sock)
+				mb           = sum(len(s) for s in slike) / 1e6
+				print(f"[delavec] prejel {len(slike)} slik ({mb:.1f} MB) v {time.perf_counter() - t0:.2f} s, obdelujem ...", flush=True)
 				zacetek      = time.perf_counter()
 				rezultati    = pool.map(obdelaj_sliko, list(zip(glava["imena"], slike)))
 				cas_s        = time.perf_counter() - zacetek
+				print(f"[delavec] obdelano v {cas_s:.2f} s, posiljam nazaj ...", flush=True)
 
 				# "stevila" pove, koliko obdelanih slik pripada posameznemu imenu
 				odgovor = {
@@ -57,7 +62,30 @@ def obravnavaj_povezavo(sock: socket.socket, naslov: str, pool) -> None:
 	except (OSError, ValueError, KeyError) as e: print(f"[delavec] {naslov}: {e}", flush=True)
 
 
-# zazene procese in caka na koordinatorje, vsak dobi svojo nit
+# ob zagonu preveri, ali procesi delujejo (obdelajo majhno testno sliko); vrne True/False
+def procesi_delujejo(pool, stevilo: int) -> bool:
+	import numpy as np
+	testna = cv2.imencode(".jpg", np.full((100, 100, 3), 128, np.uint8))[1].tobytes()
+	print("[delavec] preizkus procesov ...", flush=True)
+	try:
+		pool.map_async(obdelaj_sliko, [("test", testna)] * stevilo).get(timeout=60)
+		return True
+	except Exception as e:
+		print(f"[delavec] procesi ne delujejo ({type(e).__name__}), uporabim niti", flush=True)
+		return False
+
+
+# vrne bazen procesov; ce ti na tem racunalniku ne delujejo (npr. Anaconda + venv na Windows),
+# bazen niti - OpenCV med obdelavo sprosti GIL, zato niti tecejo vzporedno na vec jedrih
+def ustvari_bazen(stevilo: int):
+	pool = mp.Pool(stevilo, initializer=pripravi_proces)
+	if procesi_delujejo(pool, stevilo): return pool, "procesov"
+	pool.terminate()
+	cv2.setNumThreads(1)
+	return ThreadPool(stevilo), "niti"
+
+
+# zazene bazen in caka na koordinatorje, vsak dobi svojo nit
 def main() -> None:
 	p = argparse.ArgumentParser(description="Delavec za porazdeljeno obdelavo slik")
 	p.add_argument("--host", default="0.0.0.0")
@@ -65,9 +93,10 @@ def main() -> None:
 	p.add_argument("--procesi", type=int, default=os.cpu_count())
 	a = p.parse_args()
 
-	with mp.Pool(a.procesi, initializer=pripravi_proces) as pool, socket.create_server((a.host, a.port)) as streznik:
+	pool, vrsta = ustvari_bazen(a.procesi)
+	with pool, socket.create_server((a.host, a.port)) as streznik:
 		streznik.settimeout(1)  # da Ctrl+C deluje tudi na Windows
-		print(f"[delavec] naslov tega racunalnika: {moj_naslov()}:{a.port} ({a.procesi} procesov)", flush=True)
+		print(f"[delavec] naslov tega racunalnika: {moj_naslov()}:{a.port} ({a.procesi} {vrsta})", flush=True)
 		print("[delavec] caka na koordinatorja, okno pusti odprto (konec: Ctrl+C)", flush=True)
 		while True:
 			try: sock, naslov = streznik.accept()

@@ -81,7 +81,7 @@ def nit_delavca(naslov: str, vrsta: queue.Queue, zbiralnik: Zbiralnik, vhod: str
 	try:
 		host, _, port = naslov.partition(":")
 		with socket.create_connection((host, int(port or PORT)), timeout=3) as sock:
-			sock.settimeout(60)
+			sock.settimeout(300)  # pocasen racunalnik lahko paket obdeluje dlje
 			while True:
 				try: paket = vrsta.get_nowait()
 				except queue.Empty: return
